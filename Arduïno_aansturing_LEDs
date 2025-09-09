@@ -1,0 +1,87 @@
+// Pin definities
+const int buttonPin = 2;   // De knop is verbonden met pin 2
+const int ledPin = 10;     // De LED is verbonden met pin 10
+
+// Instellingen voor het detecteren van meerdere taps
+const unsigned long TIME_LIMIT = 1300;  // Maximale tijd (in milliseconden) waarbinnen alle taps moeten gebeuren
+const int AMT_OF_TAPS = 3;              // Aantal keer drukken dat nodig is om de LED te toggelen
+
+// Variabelen om de toestand bij te houden
+int taps = 0;              // Telt hoeveel keer er al gedrukt is
+bool lightOn = false;      // Houdt bij of de LED aan of uit staat
+
+unsigned long timerStart = 0; // Starttijd van de timer
+bool timerRunning = false;    // Geeft aan of de timer actief is
+
+// Variabelen voor debounce (om te vermijden dat 1 druk meerdere keren telt)
+int lastButtonState = HIGH;         // Vorige staat van de knop (HIGH = niet ingedrukt bij INPUT_PULLUP)
+unsigned long lastDebounceTime = 0; // Tijdstip van laatste verandering
+const unsigned long debounceDelay = 50; // Hoe lang de knop stabiel moet zijn (ms)
+
+// Setup: wordt 1 keer uitgevoerd bij opstarten
+void setup() {
+  pinMode(buttonPin, INPUT_PULLUP);  // Knop met interne pull-up (knop naar GND schakelt naar LOW)
+  pinMode(ledPin, OUTPUT);           // LED-pin als output
+  digitalWrite(ledPin, LOW);         // Zorg dat LED start in uit-stand
+  Serial.begin(9600);                // Start seriële monitor (voor debuggen)
+}
+
+// Loop: draait steeds opnieuw
+void loop() {
+  int reading = digitalRead(buttonPin);     // Lees huidige knoptoestand
+  unsigned long currentMillis = millis();   // Huidige tijd in ms
+
+  // Als knoptoestand veranderd is, reset debounce timer
+  if (reading != lastButtonState) {
+    lastDebounceTime = currentMillis;
+  }
+
+  // Enkel verdergaan als knop stabiel is langer dan debounceDelay
+  if ((currentMillis - lastDebounceTime) > debounceDelay) {
+    // Hou stabiele toestand van de knop bij
+    static int buttonStateStable = HIGH;
+
+    // Als knoptoestand echt veranderd is
+    if (reading != buttonStateStable) {
+      buttonStateStable = reading;
+
+      // Check of knop net ingedrukt werd (naar LOW gegaan)
+      if (buttonStateStable == LOW) {
+        // Als de timer nog niet liep, start die
+        if (!timerRunning) {
+          timerStart = currentMillis; // Start de tijd
+          timerRunning = true;        // Zet timer aan
+          taps = 0;                   // Reset tap-counter
+        }
+
+        // Tel deze druk
+        taps++;
+        Serial.print("Taps: ");
+        Serial.println(taps);
+
+        // Check of genoeg taps zijn binnen de tijdslimiet
+        if (taps == AMT_OF_TAPS && (currentMillis - timerStart) <= TIME_LIMIT) {
+          // Toggle LED (aan <-> uit)
+          lightOn = !lightOn;
+          digitalWrite(ledPin, lightOn ? HIGH : LOW);
+          Serial.print("Light toggled to: ");
+          Serial.println(lightOn ? "ON" : "OFF");
+
+          // Reset teller en timer
+          taps = 0;
+          timerRunning = false;
+        }
+      }
+    }
+  }
+
+  // Sla laatste knopwaarde op (voor volgende loop)
+  lastButtonState = reading;
+
+  // Als timer actief is en de tijd is voorbij, reset de taps
+  if (timerRunning && (currentMillis - timerStart) > TIME_LIMIT) {
+    taps = 0;
+    timerRunning = false;
+    Serial.println("Timer expired - reset taps");
+  }
+}
